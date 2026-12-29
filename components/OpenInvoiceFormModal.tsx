@@ -9,11 +9,17 @@ import {
 } from '@/components/DocumentField'
 import { UsdEquivalentHint } from '@/components/UsdEquivalentHint'
 import { suggestOpenInvoiceFromFile } from '@/lib/openInvoiceExcel'
+import { format } from 'date-fns'
 import { FileText, Loader2, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CURRENCY_OPTIONS, resolveCurrency } from '@/lib/currency'
 import { notify } from '@/lib/toast'
-import type { CreateOpenInvoiceInput, OpenInvoice, StoredDocument } from '@/types'
+import type {
+  CreateOpenInvoiceInput,
+  CreatePaidInvoiceInput,
+  OpenInvoice,
+  StoredDocument,
+} from '@/types'
 import {
   formatCompanyNames,
   parseCompanyNames,
@@ -28,7 +34,23 @@ interface OpenInvoiceFormModalProps {
   companyNames: string[]
   onClose: () => void
   onSubmit: (input: CreateOpenInvoiceInput) => Promise<void>
+  /** Saves to paid invoices instead. Omit when the user can't edit paid invoices. */
+  onSubmitPaid?: (input: CreatePaidInvoiceInput) => Promise<void>
 }
+
+const STATUS_OPEN = 'Open'
+const STATUS_PAID = 'Paid'
+
+/** Match "open"/"PAID" etc. to the dropdown values; other saved statuses are kept as they are. */
+function resolveStatus(value: string | undefined): string {
+  const status = String(value ?? '').trim()
+  if (!status) return STATUS_OPEN
+  return (
+    [STATUS_OPEN, STATUS_PAID].find((item) => item.toLowerCase() === status.toLowerCase()) ?? status
+  )
+}
+
+const today = () => format(new Date(), 'yyyy-MM-dd')
 
 const emptyForm: CreateOpenInvoiceInput = {
   invoiceDate: '',
@@ -37,7 +59,7 @@ const emptyForm: CreateOpenInvoiceInput = {
   invoiceNumber: '',
   invoiceAmount: '',
   currency: 'USD',
-  status: '',
+  status: STATUS_OPEN,
   notes: '',
   salesPersonName: '',
   documents: [],
@@ -59,9 +81,12 @@ export function OpenInvoiceFormModal({
   companyNames,
   onClose,
   onSubmit,
+  onSubmitPaid,
 }: OpenInvoiceFormModalProps) {
   const [form, setForm] = useState<OpenInvoiceFormState>(emptyForm)
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([])
+  const [paymentDate, setPaymentDate] = useState(today)
+  const [paymentMethod, setPaymentMethod] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [autofillNote, setAutofillNote] = useState<string | null>(null)
@@ -77,6 +102,8 @@ export function OpenInvoiceFormModal({
     setAutofillNote(null)
     setPreview(null)
     setActiveDocKey(null)
+    setPaymentDate(today())
+    setPaymentMethod('')
     if (localPreviewUrlRef.current) {
       URL.revokeObjectURL(localPreviewUrlRef.current)
       localPreviewUrlRef.current = null
@@ -90,7 +117,7 @@ export function OpenInvoiceFormModal({
         invoiceNumber: resolveInvoiceNumber(initial as unknown as Record<string, unknown>),
         invoiceAmount: toFormText(initial.invoiceAmount),
         currency: resolveCurrency(initial.currency, initial.invoiceAmount),
-        status: initial.status,
+        status: resolveStatus(initial.status),
         notes: initial.notes,
         salesPersonName: initial.salesPersonName ?? '',
         documents: docs,
@@ -146,6 +173,8 @@ export function OpenInvoiceFormModal({
 
   if (!open) return null
 
+  const savesAsPaid = Boolean(onSubmitPaid) && form.status === STATUS_PAID
+
   const set = (key: keyof OpenInvoiceFormState, value: string | StoredDocument[]) => {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
@@ -164,7 +193,11 @@ export function OpenInvoiceFormModal({
       apply('invoiceNumber', suggestion.invoiceNumber)
       apply('invoiceAmount', suggestion.invoiceAmount)
       apply('currency', suggestion.currency)
-      apply('status', suggestion.status)
+      // Only accept a detected status the dropdown offers.
+      const status = resolveStatus(suggestion.status)
+      if (suggestion.status && (status === STATUS_OPEN || (status === STATUS_PAID && onSubmitPaid))) {
+        apply('status', status)
+      }
       apply('notes', suggestion.notes)
       apply('salesPersonName', suggestion.salesPersonName)
       return next
@@ -278,23 +311,38 @@ export function OpenInvoiceFormModal({
     const companies = selectedCompanies.map((name) => name.trim()).filter(Boolean)
     const companyName = formatCompanyNames(companies)
 
+    const save = async (companyName: string) => {
+      if (savesAsPaid && onSubmitPaid) {
+        await onSubmitPaid({
+          ...payload,
+          companyName,
+          paymentDate,
+          paymentMethod: paymentMethod.trim(),
+        })
+        return
+      }
+      await onSubmit({ ...payload, companyName })
+    }
+
     setSubmitting(true)
     try {
       if (isEdit) {
-        await onSubmit({ ...payload, companyName })
+        await save(companyName)
       } else if (companies.length === 0) {
-        await onSubmit({ ...payload, companyName: '' })
+        await save('')
       } else {
         for (const companyName of companies) {
-          await onSubmit({ ...payload, companyName })
+          await save(companyName)
         }
       }
       notify.success(
         isEdit
-          ? 'Open invoice updated'
+          ? savesAsPaid
+            ? 'Invoice moved to Paid Invoices'
+            : 'Open invoice updated'
           : companies.length <= 1
-            ? 'Open invoice added'
-            : `${companies.length} open invoices added`,
+            ? `${savesAsPaid ? 'Paid' : 'Open'} invoice added`
+            : `${companies.length} ${savesAsPaid ? 'paid' : 'open'} invoices added`,
       )
       setForm(emptyForm)
       setSelectedCompanies([])
@@ -312,6 +360,9 @@ export function OpenInvoiceFormModal({
     setSelectedCompanies([])
     onClose()
   }
+
+  const statusOptions = [STATUS_OPEN, ...(onSubmitPaid ? [STATUS_PAID] : [])]
+  if (!statusOptions.includes(form.status)) statusOptions.push(form.status)
 
   const documents = form.documents ?? []
   const showImage = preview && isPreviewableImage(preview.contentType, preview.fileName)
@@ -535,6 +586,7 @@ export function OpenInvoiceFormModal({
                 <Field label="Company Name">
                   <CompanyNameSelect
                     multiple
+                    allowCustom
                     value={selectedCompanies}
                     onChange={setSelectedCompanies}
                     companyNames={companyNames}
@@ -562,12 +614,19 @@ export function OpenInvoiceFormModal({
                 </Field>
 
                 <Field label="Status">
-                  <input
-                    className="wyra-input"
+                  <WyraSelect
                     value={form.status}
-                    onChange={(e) => set('status', e.target.value)}
-                    placeholder="Open, Pending..."
+                    onChange={(value) => set('status', value)}
+                    allowEmpty={false}
+                    options={statusOptions.map((status) => ({ value: status, label: status }))}
                   />
+                  {savesAsPaid ? (
+                    <span className="block text-xs text-aqua">
+                      {isEdit
+                        ? 'Saving will move this invoice to Paid Invoices.'
+                        : 'This invoice will be added to Paid Invoices.'}
+                    </span>
+                  ) : null}
                 </Field>
 
                 <Field label="Sales Person Name">
@@ -578,6 +637,28 @@ export function OpenInvoiceFormModal({
                     placeholder="Sales person name (optional)"
                   />
                 </Field>
+
+                {savesAsPaid ? (
+                  <>
+                    <Field label="Payment Date">
+                      <input
+                        type="date"
+                        className="wyra-input"
+                        value={paymentDate}
+                        onChange={(e) => setPaymentDate(e.target.value)}
+                      />
+                    </Field>
+
+                    <Field label="Payment Method">
+                      <input
+                        className="wyra-input"
+                        value={paymentMethod}
+                        onChange={(e) => setPaymentMethod(e.target.value)}
+                        placeholder="Bank transfer, Card..."
+                      />
+                    </Field>
+                  </>
+                ) : null}
 
                 <Field label="Notes" className="sm:col-span-2">
                   <textarea

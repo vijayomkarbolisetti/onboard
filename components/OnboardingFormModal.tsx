@@ -1,10 +1,22 @@
 'use client'
 
 import { Plus, Save, X } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { WyraSelect } from '@/components/CompanyNameSelect'
 import { notify } from '@/lib/toast'
-import type { CreateOnboardingInput, Onboarding } from '@/types'
+import type { CreateOnboardingInput, Onboarding, SaasMspAgreement } from '@/types'
+
+const STATUS_OPTIONS = [
+  { value: 'Active', label: 'Active' },
+  { value: 'Closed', label: 'Closed' },
+  { value: 'In progress', label: 'In progress' },
+] as const
+
+const SAAS_MSP_OPTIONS: { value: SaasMspAgreement; label: string }[] = [
+  { value: 'SaaS', label: 'SaaS' },
+  { value: 'MSP', label: 'MSP' },
+]
 
 interface OnboardingFormModalProps {
   open: boolean
@@ -17,6 +29,7 @@ interface OnboardingFormModalProps {
 const emptyForm: CreateOnboardingInput = {
   organization: '',
   committedMonths: '',
+  saasMsp: '',
   agreementSignedDate: '',
   noOfAiSdrs: '',
   onboardingDate: '',
@@ -42,6 +55,7 @@ function toFormValues(record: Onboarding): CreateOnboardingInput {
   return {
     organization: record.organization ?? '',
     committedMonths: toFormValue(record.committedMonths),
+    saasMsp: record.saasMsp ?? '',
     agreementSignedDate: record.agreementSignedDate ?? '',
     noOfAiSdrs: toFormValue(record.noOfAiSdrs),
     onboardingDate: record.onboardingDate ?? '',
@@ -117,6 +131,15 @@ export function OnboardingFormModal({
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
+  const statusOptions = useMemo(() => {
+    const current = form.status.trim()
+    if (!current) return [...STATUS_OPTIONS]
+    if (STATUS_OPTIONS.some((option) => option.value === current)) {
+      return [...STATUS_OPTIONS]
+    }
+    return [{ value: current, label: current }, ...STATUS_OPTIONS]
+  }, [form.status])
+
   const handleClose = () => {
     if (submitting) return
     setForm(emptyForm)
@@ -131,6 +154,7 @@ export function OnboardingFormModal({
       await onSubmit({
         organization: form.organization.trim(),
         committedMonths: form.committedMonths.trim(),
+        saasMsp: form.saasMsp,
         agreementSignedDate: form.agreementSignedDate,
         noOfAiSdrs: form.noOfAiSdrs.trim(),
         onboardingDate: form.onboardingDate,
@@ -218,6 +242,18 @@ export function OnboardingFormModal({
               </label>
 
               <label className="block space-y-2">
+                <span className="wyra-label">SaaS / MSP</span>
+                <WyraSelect
+                  value={form.saasMsp}
+                  onChange={(value) => setField('saasMsp', value as SaasMspAgreement | '')}
+                  placeholder="Select SaaS or MSP"
+                  options={SAAS_MSP_OPTIONS}
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block space-y-2">
                 <span className="wyra-label">Agreement Signed Date</span>
                 <input
                   type="date"
@@ -226,18 +262,18 @@ export function OnboardingFormModal({
                   className="wyra-input"
                 />
               </label>
-            </div>
 
-            <label className="block space-y-2">
-              <span className="wyra-label">No.of AI SDRs</span>
-              <input
-                type="text"
-                value={form.noOfAiSdrs}
-                onChange={(e) => setField('noOfAiSdrs', e.target.value)}
-                placeholder="Enter value"
-                className="wyra-input"
-              />
-            </label>
+              <label className="block space-y-2">
+                <span className="wyra-label">No.of AI SDRs</span>
+                <input
+                  type="text"
+                  value={form.noOfAiSdrs}
+                  onChange={(e) => setField('noOfAiSdrs', e.target.value)}
+                  placeholder="Enter value"
+                  className="wyra-input"
+                />
+              </label>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block space-y-2">
@@ -329,12 +365,11 @@ export function OnboardingFormModal({
 
             <label className="block space-y-2">
               <span className="wyra-label">Status</span>
-              <input
-                type="text"
+              <WyraSelect
                 value={form.status}
-                onChange={(e) => setField('status', e.target.value)}
-                placeholder="e.g. Pending, In progress, Completed"
-                className="wyra-input"
+                onChange={(value) => setField('status', value)}
+                placeholder="Select status"
+                options={statusOptions}
               />
             </label>
 

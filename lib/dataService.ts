@@ -328,6 +328,8 @@ export const updateOpenInvoice = (id: string, input: CreateOpenInvoiceInput) =>
   patchOrgApiRecord(`/api/data/open-invoices/${id}`, input, 'open invoice')
 export const deleteOpenInvoice = (id: string) =>
   deleteOrgApiRecord(`/api/data/open-invoices/${id}`, 'open invoice')
+export const markOpenInvoicePaid = (id: string, input: CreatePaidInvoiceInput) =>
+  writeOrgApiRecord<PaidInvoice>(`/api/data/open-invoices/${id}/mark-paid`, input, 'paid invoice')
 export const createOpenInvoicesBulk = async (inputs: CreateOpenInvoiceInput[]) => {
   if (inputs.length === 0) {
     return []

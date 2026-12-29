@@ -175,6 +175,12 @@ export default function TrackerPage() {
             await openInvoicesState.add(input)
           }}
           onUpdate={openInvoicesState.update}
+          onCreatePaid={async (input) => {
+            await paidInvoicesState.add(input)
+          }}
+          onMarkPaid={async (id, input) => {
+            paidInvoicesState.insertSaved(await openInvoicesState.markPaid(id, input))
+          }}
           onDelete={openInvoicesState.remove}
           onImport={async (inputs) => {
             await openInvoicesState.importMany(inputs)

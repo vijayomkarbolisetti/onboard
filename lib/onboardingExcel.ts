@@ -1,4 +1,5 @@
 import type { CreateOnboardingInput, Onboarding } from '@/types'
+import { parseAgreement } from '@/lib/onboardingInvoiceExcel'
 import {
   formatExportDate,
   formatTextCellValue,
@@ -13,6 +14,7 @@ export const ONBOARDING_HEADERS = [
   'S.No',
   'Organization',
   'Committed Months',
+  'SaaS / MSP',
   'Agreement Signed Date',
   'No.of AI SDRs',
   'Onboarding Date',
@@ -88,6 +90,7 @@ function resolveField(header: string): keyof CreateOnboardingInput | null {
 
   if (normalized.includes('organization') || normalized === 'company') return 'organization'
   if (normalized.includes('committed') && normalized.includes('month')) return 'committedMonths'
+  if (normalized.includes('saas') || normalized.includes('msp')) return 'saasMsp'
   if (normalized.includes('agreement') && normalized.includes('signed')) {
     return 'agreementSignedDate'
   }
@@ -113,6 +116,7 @@ function emptyRecord(): CreateOnboardingInput {
   return {
     organization: '',
     committedMonths: '',
+    saasMsp: '',
     agreementSignedDate: '',
     noOfAiSdrs: '',
     onboardingDate: '',
@@ -150,6 +154,12 @@ function assignField(
     return
   }
 
+  if (field === 'saasMsp') {
+    const agreement = parseAgreement(value)
+    if (agreement) record.saasMsp = agreement
+    return
+  }
+
   const text = formatTextCellValue(value)
   if (text) record[field] = text as never
 }
@@ -170,6 +180,7 @@ export function exportOnboardingsExcel(onboardings: Onboarding[]) {
     'S.No': index + 1,
     Organization: item.organization ?? '',
     'Committed Months': toExportNumber(item.committedMonths),
+    'SaaS / MSP': item.saasMsp ?? '',
     'Agreement Signed Date': formatExportDate(item.agreementSignedDate),
     'No.of AI SDRs': toExportNumber(item.noOfAiSdrs),
     'Onboarding Date': formatExportDate(item.onboardingDate),

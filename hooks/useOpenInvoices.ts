@@ -6,10 +6,11 @@ import {
   createOpenInvoicesBulk,
   deleteOpenInvoice,
   fetchOpenInvoices,
+  markOpenInvoicePaid,
   updateOpenInvoice,
 } from '@/lib/dataService'
 import { notify } from '@/lib/toast'
-import type { CreateOpenInvoiceInput, OpenInvoice } from '@/types'
+import type { CreateOpenInvoiceInput, CreatePaidInvoiceInput, OpenInvoice } from '@/types'
 
 export function useOpenInvoices(options?: { enabled?: boolean }) {
   const enabled = options?.enabled ?? true
@@ -71,6 +72,13 @@ export function useOpenInvoices(options?: { enabled?: boolean }) {
     }
   }
 
+  /** Moves the invoice to paid invoices and returns the new paid record. */
+  const markPaid = async (id: string, input: CreatePaidInvoiceInput) => {
+    const paid = await markOpenInvoicePaid(id, input)
+    setInvoices((prev) => prev.filter((item) => item.id !== id))
+    return paid
+  }
+
   const importMany = async (inputs: CreateOpenInvoiceInput[]) => {
     if (inputs.length === 0) return []
     await createOpenInvoicesBulk(inputs)
@@ -78,5 +86,5 @@ export function useOpenInvoices(options?: { enabled?: boolean }) {
     return inputs.length
   }
 
-  return { invoices, loading, error, reload: load, add, update, remove, importMany }
+  return { invoices, loading, error, reload: load, add, update, remove, markPaid, importMany }
 }

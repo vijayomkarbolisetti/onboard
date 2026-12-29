@@ -39,8 +39,11 @@ export function formatAmount(amount: number, currency: string) {
 }
 
 const onboardingStatusStyles: Record<OnboardingStatus, string> = {
-  pending: 'bg-wyra-blue/15 text-wyra-blue border-wyra-blue/25',
+  active: 'bg-aqua/15 text-aqua border-aqua/25',
+  closed: 'bg-theme-hover text-theme-muted border-theme-strong',
+  inactive: 'bg-theme-hover text-theme-muted border-theme-strong',
   in_progress: 'bg-lime/15 text-lime border-lime/25',
+  pending: 'bg-wyra-blue/15 text-wyra-blue border-wyra-blue/25',
   completed: 'bg-aqua/15 text-aqua border-aqua/25',
 }
 

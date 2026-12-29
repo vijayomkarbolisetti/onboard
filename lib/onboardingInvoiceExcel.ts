@@ -168,7 +168,7 @@ function resolveField(header: string): keyof CreateOnboardingInvoiceInput | null
   return null
 }
 
-function parseAgreement(value: unknown): SaasMspAgreement | null {
+export function parseAgreement(value: unknown): SaasMspAgreement | null {
   const normalized = String(value ?? '')
     .trim()
     .toUpperCase()

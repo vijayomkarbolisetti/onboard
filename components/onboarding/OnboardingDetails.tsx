@@ -35,6 +35,7 @@ const columns = [
   'S.No',
   'Organization',
   'Committed Months',
+  'SaaS / MSP',
   'Agreement Signed Date',
   'No.of AI SDRs',
   'Onboarding Date',
@@ -68,6 +69,8 @@ function cellValue(
       return item.organization || '—'
     case 'Committed Months':
       return displayText(item.committedMonths)
+    case 'SaaS / MSP':
+      return displayText(item.saasMsp)
     case 'Agreement Signed Date':
       return formatDate(item.agreementSignedDate ?? '')
     case 'No.of AI SDRs':
