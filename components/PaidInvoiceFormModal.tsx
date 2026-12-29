@@ -539,6 +539,7 @@ export function PaidInvoiceFormModal({
                 <Field label="Company Name">
                   <CompanyNameSelect
                     multiple
+                    allowCustom
                     value={selectedCompanies}
                     onChange={setSelectedCompanies}
                     companyNames={companyNames}

@@ -47,6 +47,11 @@ export function usePaidInvoices(options?: { enabled?: boolean }) {
     return created
   }
 
+  /** Show a record that was already saved elsewhere, e.g. moved from open invoices. */
+  const insertSaved = (record: PaidInvoice) => {
+    setInvoices((prev) => [...prev, record])
+  }
+
   const update = async (id: string, input: CreatePaidInvoiceInput) => {
     const previous = invoices
     setInvoices((prev) =>
@@ -78,5 +83,5 @@ export function usePaidInvoices(options?: { enabled?: boolean }) {
     return inputs.length
   }
 
-  return { invoices, loading, error, reload: load, add, update, remove, importMany }
+  return { invoices, loading, error, reload: load, add, insertSaved, update, remove, importMany }
 }

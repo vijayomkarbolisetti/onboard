@@ -1,12 +1,13 @@
 'use client'
 
 import { CircleDollarSign, Download, FileSpreadsheet, Pencil, Plus, Trash2, Upload } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { PaidInvoiceFormModal } from '@/components/PaidInvoiceFormModal'
 import { DocumentLinks } from '@/components/DocumentField'
 import { RowDetailsModal, type DetailField } from '@/components/RowDetailsModal'
 import { useDeleteConfirm } from '@/hooks/useDeleteConfirm'
 import { useTeamRole } from '@/hooks/useTeamRole'
+import { collectCompanyNames } from '@/lib/companyNames'
 import { isExcelFile } from '@/lib/excelUtils'
 import { notify } from '@/lib/toast'
 import {
@@ -85,7 +86,7 @@ function cellValue(invoice: PaidInvoice, column: (typeof columns)[number], index
 }
 
 function buildPaidInvoiceDetailFields(invoice: PaidInvoice, index: number): DetailField[] {
-  return columns
+  const fields: DetailField[] = columns
     .filter((col) => col !== 'S.No')
     .map((col) => ({
       label: col,
@@ -97,6 +98,11 @@ function buildPaidInvoiceDetailFields(invoice: PaidInvoice, index: number): Deta
             : cellValue(invoice, col, index),
       fullWidth: col === 'Company Name' || col === 'Documents',
     }))
+
+  // Only invoices moved from open invoices have notes.
+  const notes = invoice.notes?.trim()
+  if (notes) fields.push({ label: 'Notes', value: notes, fullWidth: true })
+  return fields
 }
 
 export function PaidInvoices({
@@ -115,6 +121,11 @@ export function PaidInvoices({
   const [viewing, setViewing] = useState<PaidInvoice | null>(null)
   const [viewingIndex, setViewingIndex] = useState(0)
   const [importing, setImporting] = useState(false)
+  // Include names already used on paid invoices so custom entries stay selectable.
+  const companyOptions = useMemo(
+    () => collectCompanyNames([{ companyName: companyNames.join(',') }, ...invoices]),
+    [companyNames, invoices],
+  )
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { openDeleteConfirm, deleteModal } = useDeleteConfirm({
     onConfirm: onDelete,
@@ -300,7 +311,7 @@ export function PaidInvoices({
       <PaidInvoiceFormModal
         open={createOpen}
         mode="create"
-        companyNames={companyNames}
+        companyNames={companyOptions}
         onClose={() => setCreateOpen(false)}
         onSubmit={onCreate}
       />
@@ -309,7 +320,7 @@ export function PaidInvoices({
         open={!!editing}
         mode="edit"
         initial={editing}
-        companyNames={companyNames}
+        companyNames={companyOptions}
         onClose={() => setEditing(null)}
         onSubmit={async (input) => {
           if (!editing) return

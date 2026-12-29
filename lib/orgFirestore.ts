@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  runTransaction,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore'
@@ -36,6 +37,39 @@ function requireFirestore() {
     )
   }
   return firestore
+}
+
+/**
+ * Replace a record in one collection with a new one in another. Runs as a transaction so the
+ * record is never lost or duplicated, even if the request is sent twice.
+ */
+export async function moveOrgRecord<T extends OrgRecord>(
+  organizationId: string,
+  { from, to, id }: { from: string; to: string; id: string },
+  input: Omit<T, 'id' | 'createdAt' | 'organizationId'>,
+): Promise<T> {
+  const firestore = requireFirestore()
+  const sourceRef = doc(firestore, from, id)
+  const targetRef = doc(collection(firestore, to))
+  const record = {
+    ...input,
+    organizationId,
+    createdAt: new Date().toISOString(),
+  }
+
+  await runTransaction(firestore, async (transaction) => {
+    const snapshot = await transaction.get(sourceRef)
+    if (
+      !snapshot.exists() ||
+      !belongsToOrganization({ id: snapshot.id, ...snapshot.data() } as T, organizationId)
+    ) {
+      throw new Error('Record not found')
+    }
+    transaction.set(targetRef, record)
+    transaction.delete(sourceRef)
+  })
+
+  return { id: targetRef.id, ...record } as unknown as T
 }
 
 export function createOrgFirestoreStore<T extends OrgRecord>(

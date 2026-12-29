@@ -1,4 +1,4 @@
-export type OnboardingStatus = 'pending' | 'in_progress' | 'completed'
+export type OnboardingStatus = 'active' | 'closed' | 'inactive' | 'in_progress' | 'pending' | 'completed'
 export type InvoiceStatus = 'pending' | 'paid' | 'overdue'
 export type SaasMspAgreement = 'SaaS' | 'MSP'
 
@@ -7,6 +7,7 @@ export interface Onboarding {
   organizationId?: string
   organization: string
   committedMonths?: string | number
+  saasMsp?: SaasMspAgreement | ''
   agreementSignedDate?: string
   noOfAiSdrs?: string | number
   onboardingDate: string
@@ -66,6 +67,7 @@ export interface Invoice {
 export interface CreateOnboardingInput {
   organization: string
   committedMonths: string
+  saasMsp: SaasMspAgreement | ''
   agreementSignedDate: string
   noOfAiSdrs: string
   onboardingDate: string
@@ -125,6 +127,8 @@ export interface PaidInvoice {
   status: string
   paymentDate: string
   paymentMethod: string
+  /** Carried over when an open invoice is marked as paid. */
+  notes?: string
   salesPersonName?: string
   documents?: StoredDocument[]
   createdAt: string
@@ -156,6 +160,8 @@ export interface CreatePaidInvoiceInput {
   status: string
   paymentDate: string
   paymentMethod: string
+  /** Carried over when an open invoice is marked as paid. */
+  notes?: string
   salesPersonName: string
   documents?: StoredDocument[]
 }

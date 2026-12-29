@@ -1,12 +1,13 @@
 'use client'
 
 import { Download, FileSpreadsheet, FileText, Pencil, Plus, Trash2, Upload } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { OpenInvoiceFormModal } from '@/components/OpenInvoiceFormModal'
 import { DocumentLinks } from '@/components/DocumentField'
 import { RowDetailsModal, type DetailField } from '@/components/RowDetailsModal'
 import { useDeleteConfirm } from '@/hooks/useDeleteConfirm'
 import { useTeamRole } from '@/hooks/useTeamRole'
+import { collectCompanyNames } from '@/lib/companyNames'
 import { isExcelFile } from '@/lib/excelUtils'
 import { notify } from '@/lib/toast'
 import {
@@ -14,7 +15,7 @@ import {
   downloadOpenInvoiceTemplate,
   parseOpenInvoicesExcel,
 } from '@/lib/openInvoiceExcel'
-import type { CreateOpenInvoiceInput, OpenInvoice } from '@/types'
+import type { CreateOpenInvoiceInput, CreatePaidInvoiceInput, OpenInvoice } from '@/types'
 import { displayFieldValue, formatDate, formatCompanyNames, resolveInvoiceNumber } from '@/utils/format'
 
 interface OpenInvoicesProps {
@@ -24,6 +25,8 @@ interface OpenInvoicesProps {
   companyNames: string[]
   onCreate: (input: CreateOpenInvoiceInput) => Promise<void>
   onUpdate: (id: string, input: CreateOpenInvoiceInput) => Promise<void>
+  onCreatePaid: (input: CreatePaidInvoiceInput) => Promise<void>
+  onMarkPaid: (id: string, input: CreatePaidInvoiceInput) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onImport: (inputs: CreateOpenInvoiceInput[]) => Promise<void>
 }
@@ -112,16 +115,24 @@ export function OpenInvoices({
   companyNames,
   onCreate,
   onUpdate,
+  onCreatePaid,
+  onMarkPaid,
   onDelete,
   onImport,
 }: OpenInvoicesProps) {
   const { canWriteModule } = useTeamRole()
   const canWrite = canWriteModule('open-invoices')
+  const canMarkPaid = canWrite && canWriteModule('paid-invoices')
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<OpenInvoice | null>(null)
   const [viewing, setViewing] = useState<OpenInvoice | null>(null)
   const [viewingIndex, setViewingIndex] = useState(0)
   const [importing, setImporting] = useState(false)
+  // Include names already used on open invoices so custom entries stay selectable.
+  const companyOptions = useMemo(
+    () => collectCompanyNames([{ companyName: companyNames.join(',') }, ...invoices]),
+    [companyNames, invoices],
+  )
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { openDeleteConfirm, deleteModal } = useDeleteConfirm({
     onConfirm: onDelete,
@@ -309,21 +320,30 @@ export function OpenInvoices({
       <OpenInvoiceFormModal
         open={createOpen}
         mode="create"
-        companyNames={companyNames}
+        companyNames={companyOptions}
         onClose={() => setCreateOpen(false)}
         onSubmit={onCreate}
+        onSubmitPaid={canMarkPaid ? onCreatePaid : undefined}
       />
 
       <OpenInvoiceFormModal
         open={!!editing}
         mode="edit"
         initial={editing}
-        companyNames={companyNames}
+        companyNames={companyOptions}
         onClose={() => setEditing(null)}
         onSubmit={async (input) => {
           if (!editing) return
           await onUpdate(editing.id, input)
         }}
+        onSubmitPaid={
+          canMarkPaid
+            ? async (input) => {
+                if (!editing) return
+                await onMarkPaid(editing.id, input)
+              }
+            : undefined
+        }
       />
 
       {deleteModal}
