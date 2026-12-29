@@ -1,11 +1,13 @@
 'use client'
 
 import { Building2, Download, FileSpreadsheet, Pencil, Plus, Trash2, Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { DateColumnHeader, type DateSort } from '@/components/DateColumnHeader'
 import { OnboardingFormModal } from '@/components/OnboardingFormModal'
 import { RowDetailsModal, type DetailField } from '@/components/RowDetailsModal'
 import { useDeleteConfirm } from '@/hooks/useDeleteConfirm'
 import { useTeamRole } from '@/hooks/useTeamRole'
+import { collectYearsFromDates, matchesYearMonth } from '@/lib/dashboardAnalytics'
 import { isExcelFile } from '@/lib/excelUtils'
 import { notify } from '@/lib/toast'
 import {
@@ -119,6 +121,19 @@ function cellValue(
   }
 }
 
+/** Sort by onboarding date; records without a valid date always go last. */
+function sortByOnboardingDate(items: Onboarding[], sort: DateSort): Onboarding[] {
+  const time = (item: Onboarding) => Date.parse(item.onboardingDate || '')
+  return [...items].sort((a, b) => {
+    const first = time(a)
+    const second = time(b)
+    if (Number.isNaN(first) || Number.isNaN(second)) {
+      return Number(Number.isNaN(first)) - Number(Number.isNaN(second))
+    }
+    return sort === 'newest' ? second - first : first - second
+  })
+}
+
 function remarkDetail(text: string | undefined) {
   const trimmed = text?.trim()
   if (!trimmed) return '—'
@@ -150,6 +165,27 @@ export function OnboardingDetails({
   const [viewing, setViewing] = useState<Onboarding | null>(null)
   const [viewingIndex, setViewingIndex] = useState(0)
   const [importing, setImporting] = useState(false)
+  const [dateSort, setDateSort] = useState<DateSort>('newest')
+  const [monthFilter, setMonthFilter] = useState('')
+  const [yearFilter, setYearFilter] = useState('')
+
+  const years = useMemo(
+    () => collectYearsFromDates(onboardings.map((item) => item.onboardingDate)),
+    [onboardings],
+  )
+  const visibleOnboardings = useMemo(
+    () =>
+      sortByOnboardingDate(
+        onboardings.filter((item) => matchesYearMonth(item.onboardingDate, monthFilter, yearFilter)),
+        dateSort,
+      ),
+    [onboardings, monthFilter, yearFilter, dateSort],
+  )
+  const changeDateFilter = (month: string, year: string) => {
+    setMonthFilter(month)
+    setYearFilter(year)
+  }
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { openDeleteConfirm, deleteModal } = useDeleteConfirm({
     onConfirm: onDelete,
@@ -211,8 +247,8 @@ export function OnboardingDetails({
       ) : null}
       <button
         type="button"
-        onClick={() => exportOnboardingsExcel(onboardings)}
-        disabled={onboardings.length === 0}
+        onClick={() => exportOnboardingsExcel(visibleOnboardings)}
+        disabled={visibleOnboardings.length === 0}
         title="Export Excel"
         aria-label="Export Excel"
         className="inline-flex items-center justify-center rounded-xl border border-theme p-2.5 text-theme-fg transition hover:bg-theme-hover disabled:opacity-60"
@@ -248,8 +284,30 @@ export function OnboardingDetails({
         <thead className="bg-theme-elevated text-xs uppercase tracking-wider text-theme-muted">
           <tr>
             {columns.map((col) => (
-              <th key={col} className="whitespace-nowrap px-4 py-3 font-semibold">
-                {col}
+              <th
+                key={col}
+                className="whitespace-nowrap px-4 py-3 font-semibold"
+                aria-sort={
+                  col === 'Onboarding Date'
+                    ? dateSort === 'newest'
+                      ? 'descending'
+                      : 'ascending'
+                    : undefined
+                }
+              >
+                {col === 'Onboarding Date' ? (
+                  <DateColumnHeader
+                    label={col}
+                    sort={dateSort}
+                    onSortChange={setDateSort}
+                    month={monthFilter}
+                    year={yearFilter}
+                    years={years}
+                    onFilterChange={changeDateFilter}
+                  />
+                ) : (
+                  col
+                )}
               </th>
             ))}
             {canWrite ? (
@@ -258,7 +316,26 @@ export function OnboardingDetails({
           </tr>
         </thead>
         <tbody>
-          {onboardings.map((item, index) => (
+          {visibleOnboardings.length === 0 ? (
+            <tr>
+              <td
+                colSpan={columns.length + (canWrite ? 1 : 0)}
+                className="px-4 py-12 text-theme-muted"
+              >
+                <span className="sticky left-4 inline-flex flex-wrap items-center gap-3">
+                  No clients onboarded in this period.
+                  <button
+                    type="button"
+                    onClick={() => changeDateFilter('', '')}
+                    className="font-semibold text-aqua hover:underline"
+                  >
+                    Show all clients
+                  </button>
+                </span>
+              </td>
+            </tr>
+          ) : null}
+          {visibleOnboardings.map((item, index) => (
             <tr
               key={item.id}
               className="cursor-pointer transition hover:bg-theme-hover"
